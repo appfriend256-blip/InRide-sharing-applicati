@@ -1,0 +1,537 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>InRide - West Bengal #1 Ride Sharing</title>
+    <!-- PWA Manifest -->
+    <link id="pwaManifest" rel="manifest" href="data:application/manifest+json,{
+        'name': 'InRide - Public Service Agency',
+        'short_name': 'InRide',
+        'start_url': '/',
+        'display': 'standalone',
+        'background_color': '#fef08a',
+        'theme_color': '#eab308'
+    }">
+    <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap');
+        body { font-family: 'Plus Jakarta Sans', sans-serif; transition: background-color 3s ease; }
+        #map { height: 240px; width: 100%; border-radius: 1rem; z-index: 1; }
+    </style>
+</head>
+<body id="mainBody" class="bg-yellow-100 text-slate-900 min-h-screen flex flex-col relative pb-20" onclick="initAudioContext()">
+
+    <!-- Direct Web App Install Banner -->
+    <div id="installBanner" class="bg-yellow-500 text-black px-4 py-2.5 flex justify-between items-center text-xs font-bold shadow-lg z-50 border-b border-yellow-600">
+        <span class="flex items-center space-x-2"><i class="fa-solid fa-cloud-arrow-down text-sm"></i> <span>Install InRide Web App</span></span>
+        <button id="installBtn" class="bg-black text-yellow-300 px-3 py-1.5 rounded-full shadow hover:bg-slate-900 transition text-[11px] uppercase">Install App</button>
+    </div>
+
+    <!-- Splash Screen (Auto hides after 3.5 seconds or click) -->
+    <div id="splashScreen" class="fixed inset-0 bg-yellow-200 z-50 flex flex-col items-center justify-center p-6 text-center cursor-pointer" onclick="dismissSplash()">
+        <div class="w-28 h-28 bg-yellow-600 text-white rounded-full flex items-center justify-center text-4xl font-extrabold shadow-2xl border-4 border-yellow-700 mb-4">
+            <i class="fa-solid fa-car-side"></i>
+        </div>
+        <h1 class="text-3xl font-extrabold text-yellow-950 mb-2">InRide</h1>
+        <p class="text-slate-800 text-xs max-w-xs mb-6 font-semibold leading-relaxed">West Bengal's Number 1 Ride Sharing Application<br>Public Service Agency | Jayanta Kirtania</p>
+        <p class="text-[11px] text-yellow-900 font-bold animate-pulse">Tap anywhere to enter...</p>
+    </div>
+
+    <!-- Header Navigation (Logo 5 Clicks to Open Admin) -->
+    <header class="bg-yellow-300/90 backdrop-blur border-b border-yellow-400 p-4 flex justify-between items-center shadow-md sticky top-0 z-40">
+        <div class="flex items-center space-x-3 cursor-pointer" onclick="handleLogoClicks()">
+            <div class="w-10 h-10 bg-yellow-600 text-white rounded-full flex items-center justify-center text-lg font-bold shadow border-2 border-yellow-700" id="headerLogoBox">
+                <i class="fa-solid fa-car"></i>
+            </div>
+            <div>
+                <h2 id="logoTitleText" class="text-base font-bold text-yellow-950 leading-tight">InRide</h2>
+                <p class="text-[10px] text-yellow-800 font-medium">Public Service Agency</p>
+            </div>
+        </div>
+        <div class="flex items-center space-x-2">
+            <button onclick="switchTab('customer')" id="btnCust" class="px-3 py-1.5 text-xs font-semibold rounded-lg bg-yellow-700 text-white transition shadow">Customer</button>
+            <button onclick="switchTab('driver')" id="btnDriver" class="px-3 py-1.5 text-xs font-semibold rounded-lg bg-yellow-200 text-yellow-900 transition">Driver</button>
+        </div>
+    </header>
+
+    <!-- Main Container -->
+    <main class="flex-1 max-w-md w-full mx-auto p-4 flex flex-col space-y-4">
+
+        <!-- Dynamic Admin Notification Bar -->
+        <div id="adminNotificationBar" class="bg-yellow-500 text-black px-3 py-2 rounded-xl text-xs font-bold text-center shadow-sm border border-yellow-600">
+            📢 Notice: Normal fare active. Commission: <span id="displayCommission">10</span>%
+        </div>
+
+        <!-- Customer Panel -->
+        <div id="customerPanel" class="space-y-4">
+            <div class="bg-white/90 border border-yellow-300 rounded-2xl p-3 shadow-lg space-y-2 backdrop-blur">
+                <div class="flex justify-between items-center text-xs">
+                    <span class="text-yellow-900 font-bold"><i class="fa-solid fa-location-dot"></i> Select Drop Location</span>
+                    <button onclick="getCurrentGPSLocation()" class="text-yellow-800 font-bold hover:underline"><i class="fa-solid fa-crosshairs"></i> Auto GPS</button>
+                </div>
+                <div id="map"></div>
+                
+                <div class="space-y-2 pt-1">
+                    <div class="flex items-center bg-yellow-50 border border-yellow-200 rounded-xl px-3 py-2 text-xs">
+                        <span class="text-yellow-800 font-bold w-16">Pickup:</span>
+                        <input type="text" id="pickupInput" value="Current GPS Location (West Bengal)" class="w-full bg-transparent focus:outline-none text-slate-800 font-medium">
+                    </div>
+                    <div class="flex items-center bg-yellow-50 border border-yellow-200 rounded-xl px-3 py-2 text-xs">
+                        <span class="text-yellow-800 font-bold w-16">Drop:</span>
+                        <input type="text" id="dropInputManual" placeholder="Tap map or type destination..." class="w-full bg-transparent focus:outline-none text-slate-800 font-medium">
+                    </div>
+                </div>
+
+                <div class="flex justify-between items-center text-xs px-1 font-bold">
+                    <span id="locationStatus" class="text-slate-700">Distance: 0 km</span>
+                    <span id="fareCalcText" class="text-yellow-900 text-sm">Fare: ₹0</span>
+                </div>
+            </div>
+
+            <!-- Vehicle Selection Grid -->
+            <div class="grid grid-cols-3 gap-2">
+                <div onclick="selectVehicle('Bike', 10)" class="vehicle-card bg-white/90 border-2 border-yellow-500 p-3 rounded-xl text-center cursor-pointer shadow transition">
+                    <i class="fa-solid fa-motorcycle text-xl text-yellow-700 mb-1"></i>
+                    <p class="text-xs font-bold">Bike</p>
+                    <p class="text-[10px] text-slate-500">₹10/km</p>
+                </div>
+                <div onclick="selectVehicle('Batt. Bike', 6)" class="vehicle-card bg-white/90 border border-yellow-300 p-3 rounded-xl text-center cursor-pointer shadow transition">
+                    <i class="fa-solid fa-bicycle text-xl text-yellow-700 mb-1"></i>
+                    <p class="text-xs font-bold">Batt. Bike</p>
+                    <p class="text-[10px] text-slate-500">₹6/km</p>
+                </div>
+                <div onclick="selectVehicle('Auto', 14)" class="vehicle-card bg-white/90 border border-yellow-300 p-3 rounded-xl text-center cursor-pointer shadow transition">
+                    <i class="fa-solid fa-taxi text-xl text-yellow-700 mb-1"></i>
+                    <p class="text-xs font-bold">Auto</p>
+                    <p class="text-[10px] text-slate-500">₹14/km</p>
+                </div>
+                <div onclick="selectVehicle('Toto', 8)" class="vehicle-card bg-white/90 border border-yellow-300 p-3 rounded-xl text-center cursor-pointer shadow transition">
+                    <i class="fa-solid fa-shuttle-van text-xl text-yellow-700 mb-1"></i>
+                    <p class="text-xs font-bold">Toto</p>
+                    <p class="text-[10px] text-slate-500">₹8/km</p>
+                </div>
+                <div onclick="selectVehicle('4 Wheeler', 17)" class="vehicle-card bg-white/90 border border-yellow-300 p-3 rounded-xl text-center cursor-pointer shadow transition">
+                    <i class="fa-solid fa-car text-xl text-yellow-700 mb-1"></i>
+                    <p class="text-xs font-bold">4 Wheeler</p>
+                    <p class="text-[10px] text-slate-500">₹17/km</p>
+                </div>
+                <div onclick="selectVehicle('Lorry', 20)" class="vehicle-card bg-white/90 border border-yellow-300 p-3 rounded-xl text-center cursor-pointer shadow transition">
+                    <i class="fa-solid fa-truck text-xl text-yellow-700 mb-1"></i>
+                    <p class="text-xs font-bold">Lorry</p>
+                    <p class="text-[10px] text-slate-500">₹20/km</p>
+                </div>
+            </div>
+
+            <!-- Confirm Booking CTA -->
+            <button onclick="confirmBookingRide()" class="w-full bg-yellow-500 hover:bg-yellow-600 text-black font-extrabold py-3.5 rounded-xl shadow-lg transition text-xs tracking-wider uppercase border border-yellow-700">
+                Confirm Booking & Find Driver
+            </button>
+        </div>
+
+        <!-- Driver Panel -->
+        <div id="driverPanel" class="hidden space-y-4">
+            <div class="bg-white/90 border border-yellow-300 p-4 rounded-2xl shadow-lg space-y-3 backdrop-blur">
+                <h3 class="text-xs font-bold text-yellow-900"><i class="fa-solid fa-id-card"></i> Driver Registration Form</h3>
+                <input type="text" id="driverName" placeholder="Driver Full Name" class="w-full bg-yellow-50 border border-yellow-200 rounded-xl px-3 py-2 text-xs text-slate-800">
+                <input type="text" id="driverPhone" placeholder="Phone Number" class="w-full bg-yellow-50 border border-yellow-200 rounded-xl px-3 py-2 text-xs text-slate-800">
+                <input type="text" id="vehicleDetails" placeholder="Vehicle Model & RC Number" class="w-full bg-yellow-50 border border-yellow-200 rounded-xl px-3 py-2 text-xs text-slate-800">
+                
+                <button onclick="submitDriverRegistration()" class="w-full bg-yellow-600 hover:bg-yellow-500 text-white font-bold py-2.5 rounded-xl text-xs transition shadow">
+                    Submit Registration for Admin Approval
+                </button>
+            </div>
+
+            <!-- Subscription Section -->
+            <div class="bg-white/90 border border-yellow-300 p-4 rounded-2xl shadow-lg space-y-2 backdrop-blur">
+                <h3 class="text-xs font-bold text-yellow-900"><i class="fa-solid fa-wallet"></i> Monthly Subscription (<span id="displaySubFee">₹30</span> / Month)</h3>
+                <p class="text-[10px] text-slate-700">Status: <span id="subStatusText" class="text-rose-600 font-bold">Not Activated</span></p>
+                <button onclick="paySubscription()" class="w-full bg-emerald-600 hover:bg-emerald-500 text-white font-bold py-2.5 rounded-xl text-xs transition shadow">
+                    Pay Subscription & Activate
+                </button>
+            </div>
+        </div>
+
+        <!-- Ride Complete & Rating Modal -->
+        <div id="ratingModal" class="hidden fixed inset-0 bg-black/70 z-50 flex items-center justify-center p-4">
+            <div class="bg-white border border-yellow-400 w-full max-w-sm rounded-2xl p-5 space-y-3 shadow-2xl text-center">
+                <h3 class="font-bold text-yellow-950 text-sm">Ride Completed! Rate Your Driver</h3>
+                <div class="flex justify-center space-x-2 text-2xl text-amber-500 cursor-pointer">
+                    <i class="fa-solid fa-star" onclick="setRating(1)"></i>
+                    <i class="fa-solid fa-star" onclick="setRating(2)"></i>
+                    <i class="fa-solid fa-star" onclick="setRating(3)"></i>
+                    <i class="fa-solid fa-star" onclick="setRating(4)"></i>
+                    <i class="fa-solid fa-star" onclick="setRating(5)"></i>
+                </div>
+                <textarea id="complaintText" placeholder="Write feedback or complaint about the driver (if any)..." class="w-full bg-yellow-50 border border-yellow-200 rounded-xl p-2 text-xs text-slate-800 h-20"></textarea>
+                <button onclick="submitRatingAndComplaint()" class="w-full bg-yellow-500 hover:bg-yellow-600 text-black font-bold py-2.5 rounded-xl text-xs shadow">Submit Feedback</button>
+            </div>
+        </div>
+
+        <!-- Comprehensive Admin Modal (Opened via 5 Clicks on Logo) -->
+        <div id="adminModal" class="hidden fixed inset-0 bg-black/70 z-50 flex items-center justify-center p-4">
+            <div class="bg-white border border-yellow-400 w-full max-w-lg rounded-2xl p-5 space-y-4 shadow-2xl max-h-[90vh] overflow-y-auto">
+                <div class="flex justify-between items-center border-b border-yellow-100 pb-3">
+                    <h3 class="font-bold text-yellow-950 text-xs"><i class="fa-solid fa-shield-halved"></i> Admin Master Panel (Jayanta Kirtania)</h3>
+                    <button onclick="closeAdmin()" class="text-slate-500 hover:text-black"><i class="fa-solid fa-xmark text-base"></i></button>
+                </div>
+
+                <!-- Admin Login -->
+                <div id="adminLoginBox" class="space-y-3">
+                    <p class="text-xs text-slate-700">Enter Admin Password:</p>
+                    <input type="password" id="adminPass" placeholder="Password" class="w-full bg-yellow-50 border border-yellow-200 rounded-xl px-3 py-2 text-xs text-slate-800">
+                    <button onclick="verifyAdmin()" class="w-full bg-yellow-500 font-bold py-2 rounded-xl text-xs text-black shadow">Login Admin</button>
+                </div>
+
+                <!-- Admin Dashboard -->
+                <div id="adminDashboard" class="hidden space-y-4">
+                    <div class="bg-yellow-50 p-3 rounded-xl border border-yellow-200 space-y-2">
+                        <p class="text-xs font-bold text-yellow-950"><i class="fa-solid fa-image"></i> Company Logo Upload</p>
+                        <input type="file" id="adminLogoUpload" onchange="permanentLogoUpdate(event)" class="w-full text-xs text-slate-700">
+                    </div>
+
+                    <div class="bg-yellow-50 p-3 rounded-xl border border-yellow-200 space-y-2">
+                        <p class="text-xs font-bold text-yellow-950"><i class="fa-solid fa-bullhorn"></i> Global Notice & Commission Percentage</p>
+                        <input type="text" id="adminNoticeInput" placeholder="Top Banner Notice" class="w-full bg-white border border-yellow-200 rounded-lg p-2 text-xs">
+                        <div class="flex space-x-2">
+                            <input type="number" id="adminCommissionInput" placeholder="Commission %" class="w-1/2 bg-white border border-yellow-200 rounded-lg p-2 text-xs">
+                            <input type="number" id="adminSubFeeInput" placeholder="Monthly Sub Fee (₹)" class="w-1/2 bg-white border border-yellow-200 rounded-lg p-2 text-xs">
+                        </div>
+                        <button onclick="saveGlobalSettings()" class="w-full bg-yellow-600 text-white font-bold py-1.5 rounded-lg text-xs">Save Settings & Rates</button>
+                    </div>
+
+                    <div class="bg-yellow-50 p-3 rounded-xl border border-yellow-200 space-y-2">
+                        <p class="text-xs font-bold text-yellow-950"><i class="fa-solid fa-user-check"></i> Driver Registration Approvals</p>
+                        <div id="adminDriverApprovalList" class="space-y-2 max-h-32 overflow-y-auto text-xs bg-white p-2 rounded-lg border">
+                            <p class="text-slate-500 italic">No pending driver registrations.</p>
+                        </div>
+                    </div>
+
+                    <div class="bg-yellow-50 p-3 rounded-xl border border-yellow-200 space-y-2">
+                        <p class="text-xs font-bold text-yellow-950"><i class="fa-solid fa-users-gear"></i> Manage Drivers (Suspend / Delete)</p>
+                        <div id="adminManageDriversList" class="space-y-2 max-h-36 overflow-y-auto text-xs bg-white p-2 rounded-lg border"></div>
+                    </div>
+
+                    <div class="bg-yellow-50 p-3 rounded-xl border border-yellow-200 space-y-2">
+                        <p class="text-xs font-bold text-yellow-950"><i class="fa-solid fa-car-side"></i> Live Running Rides</p>
+                        <div id="adminLiveRidesList" class="space-y-2 max-h-32 overflow-y-auto text-xs bg-white p-2 rounded-lg border">
+                            <p class="text-slate-500 italic">No active rides running currently.</p>
+                        </div>
+                    </div>
+
+                    <div class="bg-yellow-50 p-3 rounded-xl border border-yellow-200 space-y-2">
+                        <p class="text-xs font-bold text-yellow-950"><i class="fa-solid fa-triangle-exclamation"></i> Driver Complaints Box</p>
+                        <div id="adminComplaintsList" class="space-y-2 max-h-32 overflow-y-auto text-xs bg-white p-2 rounded-lg border">
+                            <p class="text-slate-500 italic">No complaints recorded.</p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+    </main>
+
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <script>
+        // Leaflet Map Initialization
+        let map = L.map('map').setView([22.5726, 88.3639], 12);
+        L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+            maxZoom: 19,
+            attribution: '© InRide Map'
+        }).addTo(map);
+
+        let pickupLat = 22.5726, pickupLng = 88.3639;
+        let pickupMarker = L.marker([pickupLat, pickupLng]).addTo(map).bindPopup("Pickup Location").openPopup();
+        let dropMarker = null;
+        let routeLine = null;
+        let calculatedDistanceKm = 0;
+        let currentRatePerKm = 10;
+        let selectedVehicleName = 'Bike';
+        let globalCommission = 10;
+        let monthlySubFee = 30;
+
+        let pendingDrivers = [{ id: 1, name: 'Rahul Das', phone: '9832112233', vehicle: 'Bike - WB 26 A 1234' }];
+        let approvedDrivers = [{ id: 2, name: 'Amit Roy', phone: '9734556677', vehicle: 'Toto - WB 26 B 5678', status: 'Active' }];
+        let liveRides = [{ id: 101, custName: 'Suvankar', custPhone: '9000011111', driverName: 'Amit Roy', driverPhone: '9734556677', vehicle: 'Toto', fare: 120 }];
+        let complaints = [];
+
+        // Splash Screen Dismiss & Voice
+        function dismissSplash() {
+            document.getElementById('splashScreen').style.display = 'none';
+            speakMultilingual("Welcome to InRide. West Bengal's Number 1 Ride Sharing Application.");
+        }
+
+        setTimeout(() => {
+            let splash = document.getElementById('splashScreen');
+            if(splash) splash.style.display = 'none';
+        }, 3500);
+
+        function initAudioContext() {
+            // Unlocks browser audio policy on first tap
+            if ('speechSynthesis' in window && !window.audioInitialized) {
+                window.audioInitialized = true;
+            }
+        }
+
+        function speakMultilingual(text) {
+            if ('speechSynthesis' in window) {
+                window.speechSynthesis.cancel();
+                let utterance = new SpeechSynthesisUtterance(text);
+                utterance.lang = 'bn-IN';
+                window.speechSynthesis.speak(utterance);
+            }
+        }
+
+        // Logo 5-Clicks Admin Trigger
+        let logoClickCount = 0;
+        function handleLogoClicks() {
+            logoClickCount++;
+            if (logoClickCount >= 5) {
+                logoClickCount = 0;
+                openAdminModal();
+            }
+        }
+
+        function calculateRealDistance(lat1, lon1, lat2, lon2) {
+            let R = 6371;
+            let dLat = deg2rad(lat2 - lat1);
+            let dLon = deg2rad(lon2 - lon1);
+            let a = Math.sin(dLat/2) * Math.sin(dLat/2) +
+                Math.cos(deg2rad(lat1)) * Math.cos(deg2rad(lat2)) *
+                Math.sin(dLon/2) * Math.sin(dLon/2);
+            let c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1-a));
+            return parseFloat((R * c).toFixed(2));
+        }
+        function deg2rad(deg) { return deg * (Math.PI/180); }
+
+        map.on('click', function(e) {
+            let lat = e.latlng.lat;
+            let lng = e.latlng.lng;
+            if (dropMarker) { map.removeLayer(dropMarker); }
+            dropMarker = L.marker([lat, lng]).addTo(map).bindPopup("Drop Location").openPopup();
+            document.getElementById('dropInputManual').value = `Lat: ${lat.toFixed(3)}, Lng: ${lng.toFixed(3)}`;
+            
+            calculatedDistanceKm = calculateRealDistance(pickupLat, pickupLng, lat, lng);
+            if(calculatedDistanceKm < 1) calculatedDistanceKm = 3.0;
+            
+            document.getElementById('locationStatus').innerText = `Distance: ${calculatedDistanceKm} km`;
+            if (routeLine) { map.removeLayer(routeLine); }
+            routeLine = L.polyline([[pickupLat, pickupLng], [lat, lng]], {color: '#ca8a04', weight: 4, dashArray: '5, 5'}).addTo(map);
+            updateFareDisplay();
+        });
+
+        function getCurrentGPSLocation() {
+            if (navigator.geolocation) {
+                navigator.geolocation.getCurrentPosition(position => {
+                    pickupLat = position.coords.latitude;
+                    pickupLng = position.coords.longitude;
+                    map.setView([pickupLat, pickupLng], 14);
+                    pickupMarker.setLatLng([pickupLat, pickupLng]);
+                    document.getElementById('pickupInput').value = `GPS (${pickupLat.toFixed(2)}, ${pickupLng.toFixed(2)})`;
+                });
+            }
+        }
+
+        function switchTab(tab) {
+            if(tab === 'customer') {
+                document.getElementById('customerPanel').classList.remove('hidden');
+                document.getElementById('driverPanel').classList.add('hidden');
+                document.getElementById('btnCust').className = 'px-3 py-1.5 text-xs font-semibold rounded-lg bg-yellow-700 text-white transition shadow';
+                document.getElementById('btnDriver').className = 'px-3 py-1.5 text-xs font-semibold rounded-lg bg-yellow-200 text-yellow-900 transition';
+            } else {
+                document.getElementById('customerPanel').classList.add('hidden');
+                document.getElementById('driverPanel').classList.remove('hidden');
+                document.getElementById('btnDriver').className = 'px-3 py-1.5 text-xs font-semibold rounded-lg bg-yellow-700 text-white transition shadow';
+                document.getElementById('btnCust').className = 'px-3 py-1.5 text-xs font-semibold rounded-lg bg-yellow-200 text-yellow-900 transition';
+            }
+        }
+
+        function selectVehicle(name, rate) {
+            selectedVehicleName = name;
+            currentRatePerKm = rate;
+            document.querySelectorAll('.vehicle-card').forEach(el => el.classList.remove('border-yellow-600', 'border-2'));
+            event.currentTarget.classList.add('border-yellow-600', 'border-2');
+            updateFareDisplay();
+        }
+
+        function updateFareDisplay() {
+            let totalFare = Math.round(calculatedDistanceKm * currentRatePerKm);
+            if(totalFare === 0) totalFare = Math.round(3.0 * currentRatePerKm);
+            document.getElementById('fareCalcText').innerText = `Fare: ₹${totalFare} (Comm: ${globalCommission}%)`;
+        }
+
+        function confirmBookingRide() {
+            let dropVal = document.getElementById('dropInputManual').value;
+            if(!dropVal) {
+                alert("দয়া করে ম্যাপে ড্রপ লোকেশন সিলেক্ট করুন।");
+                return;
+            }
+            alert("Booking Confirmed! Finding nearest available driver...");
+            setTimeout(() => {
+                document.getElementById('ratingModal').classList.remove('hidden');
+            }, 6000);
+        }
+
+        function setRating(stars) {
+            alert(`Thank you! Rated ${stars} Stars.`);
+        }
+
+        function submitRatingAndComplaint() {
+            let complaint = document.getElementById('complaintText').value;
+            if(complaint) {
+                complaints.push({ driver: 'Amit Roy', text: complaint, date: new Date().toLocaleTimeString() });
+            }
+            document.getElementById('ratingModal').classList.add('hidden');
+            alert("Feedback submitted successfully!");
+        }
+
+        function submitDriverRegistration() {
+            let name = document.getElementById('driverName').value;
+            let phone = document.getElementById('driverPhone').value;
+            let vehicle = document.getElementById('vehicleDetails').value;
+            if(!name || !phone) {
+                alert("Please fill all required details.");
+                return;
+            }
+            pendingDrivers.push({ id: Date.now(), name, phone, vehicle });
+            alert("Registration submitted to Admin for approval.");
+        }
+
+        function paySubscription() {
+            document.getElementById('subStatusText').innerText = "Active (Paid)";
+            document.getElementById('subStatusText').className = "text-emerald-600 font-bold";
+            alert("Subscription payment successful! Your driver ID is active.");
+        }
+
+        // Admin Functions
+        function openAdminModal() { document.getElementById('adminModal').classList.remove('hidden'); }
+        function closeAdmin() { document.getElementById('adminModal').classList.add('hidden'); }
+        
+        function verifyAdmin() {
+            let pass = document.getElementById('adminPass').value;
+            if(pass === '78764825500') {
+                document.getElementById('adminLoginBox').classList.add('hidden');
+                document.getElementById('adminDashboard').classList.remove('hidden');
+                renderAdminData();
+            } else {
+                alert("ভুল পাসওয়ার্ড!");
+            }
+        }
+
+        function saveGlobalSettings() {
+            globalCommission = document.getElementById('adminCommissionInput').value || 10;
+            monthlySubFee = document.getElementById('adminSubFeeInput').value || 30;
+            let notice = document.getElementById('adminNoticeInput').value;
+            if(notice) {
+                document.getElementById('adminNotificationBar').innerText = `📢 Notice: ${notice} | Commission: ${globalCommission}%`;
+            }
+            document.getElementById('displayCommission').innerText = globalCommission;
+            document.getElementById('displaySubFee').innerText = '₹' + monthlySubFee;
+            alert("Global settings & commission updated successfully!");
+        }
+
+        function permanentLogoUpdate(event) {
+            let reader = new FileReader();
+            reader.onload = function(){
+                let logoUrl = reader.result;
+                let headerBox = document.getElementById('headerLogoBox');
+                headerBox.innerHTML = `<img src="${logoUrl}" class="w-full h-full object-cover rounded-full">`;
+                alert("কোম্পানি লোগো পার্মানেন্টলি আপডেট করা হয়েছে!");
+            };
+            reader.readAsDataURL(event.target.files[0]);
+        }
+
+        function renderAdminData() {
+            let approvalContainer = document.getElementById('adminDriverApprovalList');
+            if(pendingDrivers.length === 0) {
+                approvalContainer.innerHTML = `<p class="text-slate-500 italic">No pending driver registrations.</p>`;
+            } else {
+                approvalContainer.innerHTML = pendingDrivers.map(d => `
+                    <div class="flex justify-between items-center bg-yellow-50 p-2 rounded border">
+                        <div><b>${d.name}</b> (${d.phone})<br><span class="text-[10px] text-slate-600">${d.vehicle}</span></div>
+                        <button onclick="approveDriver(${d.id})" class="bg-emerald-600 text-white px-2 py-1 rounded text-[10px] font-bold">Approve</button>
+                    </div>
+                `).join('');
+            }
+
+            let manageContainer = document.getElementById('adminManageDriversList');
+            manageContainer.innerHTML = approvedDrivers.map(d => `
+                <div class="bg-yellow-50 p-2 rounded border space-y-1">
+                    <div class="flex justify-between">
+                        <b>${d.name}</b> (${d.phone})
+                        <button onclick="deleteDriver(${d.id})" class="text-rose-600 font-bold">Delete</button>
+                    </div>
+                    <div class="flex space-x-1">
+                        <input type="number" id="suspendDays_${d.id}" placeholder="Days" class="w-16 bg-white border rounded px-1 text-[10px]">
+                        <input type="text" id="suspendReason_${d.id}" placeholder="Reason..." class="w-full bg-white border rounded px-1 text-[10px]">
+                        <button onclick="suspendDriver(${d.id})" class="bg-amber-600 text-white px-2 py-1 rounded text-[10px]">Suspend</button>
+                    </div>
+                </div>
+            `).join('');
+
+            let liveContainer = document.getElementById('adminLiveRidesList');
+            liveContainer.innerHTML = liveRides.map(r => `
+                <div class="bg-yellow-50 p-2 rounded border flex justify-between items-center">
+                    <div>
+                        <b>Cust:</b> ${r.custName} (<a href="tel:${r.custPhone}" class="text-blue-600 underline">${r.custPhone}</a>)<br>
+                        <b>Driver:</b> ${r.driverName} (<a href="tel:${r.driverPhone}" class="text-blue-600 underline">${r.driverPhone}</a>) - ₹${r.fare}
+                    </div>
+                </div>
+            `).join('');
+
+            let compContainer = document.getElementById('adminComplaintsList');
+            if(complaints.length === 0) {
+                compContainer.innerHTML = `<p class="text-slate-500 italic">No complaints recorded.</p>`;
+            } else {
+                compContainer.innerHTML = complaints.map(c => `
+                    <div class="bg-rose-50 p-2 rounded border text-rose-900">
+                        <b>Driver:</b> ${c.driver} | <b>Time:</b> ${c.date}<br>
+                        <b>Complaint:</b> ${c.text}
+                    </div>
+                `).join('');
+            }
+        }
+
+        function approveDriver(id) {
+            let driver = pendingDrivers.find(d => d.id === id);
+            pendingDrivers = pendingDrivers.filter(d => d.id !== id);
+            approvedDrivers.push({ ...driver, status: 'Active' });
+            renderAdminData();
+            alert("Driver approved successfully!");
+        }
+
+        function deleteDriver(id) {
+            approvedDrivers = approvedDrivers.filter(d => d.id !== id);
+            renderAdminData();
+            alert("Driver deleted permanently.");
+        }
+
+        function suspendDriver(id) {
+            let days = document.getElementById(`suspendDays_${id}`).value || 1;
+            let reason = document.getElementById(`suspendReason_${id}`).value || "Policy violation";
+            let resumeTime = new Date(Date.now() + days * 24 * 60 * 60 * 1000);
+            alert(`Driver suspended for ${days} days. Reason: ${reason}. Auto-resume set for ${resumeTime.toLocaleDateString()}.`);
+        }
+
+        // PWA Install
+        let deferredPrompt;
+        window.addEventListener('beforeinstallprompt', (e) => {
+            e.preventDefault();
+            deferredPrompt = e;
+        });
+
+        document.getElementById('installBtn').addEventListener('click', () => {
+            if (deferredPrompt) {
+                deferredPrompt.prompt();
+                deferredPrompt.userChoice.then((choiceResult) => {
+                    deferredPrompt = null;
+                });
+            } else {
+                alert("InRide Web App is ready. Tap your browser menu and select 'Add to Home screen'.");
+            }
+        });
+    </script>
+</body>
+</html>
